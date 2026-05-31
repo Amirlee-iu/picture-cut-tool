@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>图片分割工具</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f4ef;
+      --panel: #ffffff;
+      --ink: #20242a;
+      --muted: #68707b;
+      --line: #d9d6ce;
+      --accent: #1976d2;
+      --accent-strong: #0b4f96;
+      --green: #277c58;
+      --danger: #b43a33;
+      --shadow: 0 18px 50px rgba(31, 36, 44, .14);
+      --radius: 8px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(180deg, rgba(246, 244, 239, .95), rgba(232, 237, 236, .95)),
+        radial-gradient(circle at 18% 8%, rgba(25, 118, 210, .1), transparent 28%),
+        radial-gradient(circle at 92% 18%, rgba(39, 124, 88, .1), transparent 30%);
+      color: var(--ink);
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    button {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      min-height: 38px;
+      padding: 0 13px;
+      background: var(--ink);
+      color: #fff;
+      cursor: pointer;
+      transition: transform .15s ease, background .15s ease, border-color .15s ease;
+      white-space: nowrap;
+    }
+
+    button:hover { transform: translateY(-1px); }
+    button:disabled {
+      cursor: not-allowed;
+      opacity: .48;
+      transform: none;
+    }
+
+    button.secondary {
+      background: #fff;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    button.primary { background: var(--accent); }
+    button.green { background: var(--green); }
+    button.danger { background: var(--danger); }
+
+    input, select {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      min-height: 38px;
+      padding: 7px 9px;
+      width: 100%;
+    }
+
+    input[type="file"] {
+      padding: 7px;
+      background: #fff;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .app {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 22px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: minmax(240px, 1fr) auto;
+      gap: 16px;
+      align-items: end;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(26px, 3.2vw, 44px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) 360px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .workspace, .side, .strip {
+      background: rgba(255,255,255,.88);
+      border: 1px solid rgba(217, 214, 206, .95);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .workspace {
+      min-height: 640px;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: end;
+      padding: 14px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfaf7;
+    }
+
+    .tools label { min-width: 118px; }
+    .file-label { flex: 1 1 260px; }
+
+    .stage-wrap {
+      min-height: 560px;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      overflow: auto;
+    }
+
+    .stage {
+      width: min(100%, 980px);
+      aspect-ratio: 16 / 10;
+      border: 1px dashed #b8b4aa;
+      border-radius: var(--radius);
+      background: #ece9e2;
+      position: relative;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+      transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    }
+
+    .stage.drag-over {
+      border-color: var(--accent);
+      background: #e7f0f8;
+      box-shadow: inset 0 0 0 2px rgba(25, 118, 210, .22);
+    }
+
+    .empty {
+      color: #5d6269;
+      text-align: center;
+      padding: 24px;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .stage img {
+      position: absolute;
+      display: block;
+      max-width: none;
+      pointer-events: none;
+    }
+
+    .grid-layer {
+      position: absolute;
+      display: none;
+    }
+
+    .grid-line {
+      position: absolute;
+      background: rgba(255,255,255,.92);
+      box-shadow: 0 0 0 .5px rgba(25, 118, 210, .95), 0 0 0 9999px transparent;
+    }
+
+    .grid-line.vertical {
+      top: 0;
+      width: 1px;
+      height: 100%;
+      cursor: ew-resize;
+      transform: translateX(-.5px);
+    }
+
+    .grid-line.horizontal {
+      left: 0;
+      height: 1px;
+      width: 100%;
+      cursor: ns-resize;
+      transform: translateY(-.5px);
+    }
+
+    .grid-line::after {
+      content: "";
+      position: absolute;
+      background: var(--accent);
+      border: 2px solid #fff;
+      box-shadow: 0 2px 10px rgba(0,0,0,.24);
+    }
+
+    .grid-line.vertical::after {
+      width: 14px;
+      height: 34px;
+      border-radius: 10px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .grid-line.horizontal::after {
+      width: 34px;
+      height: 14px;
+      border-radius: 10px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .cell-label {
+      position: absolute;
+      background: rgba(32, 36, 42, .76);
+      color: #fff;
+      font-size: 11px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+
+    .side {
+      padding: 14px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 0;
+    }
+
+    .mini-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .wide { grid-column: 1 / -1; }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .actions .wide { grid-column: 1 / -1; }
+
+    .readout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 8px;
+      background: #fbfaf7;
+      min-width: 0;
+    }
+
+    .numbers {
+      display: grid;
+      gap: 10px;
+      max-height: 300px;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .number-row {
+      display: grid;
+      grid-template-columns: 56px 1fr 64px;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .number-row input {
+      min-height: 32px;
+      padding: 5px 7px;
+    }
+
+    .strip {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 10px;
+    }
+
+    .tile {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      overflow: hidden;
+      background: #fff;
+      min-width: 0;
+    }
+
+    .tile canvas {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: contain;
+      background: #eeeae1;
+      display: block;
+    }
+
+    .tile-meta {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .tile-meta button {
+      min-height: 28px;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #20242a;
+      color: #fff;
+      border-radius: 7px;
+      padding: 11px 13px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity .2s ease, transform .2s ease;
+      pointer-events: none;
+      max-width: min(360px, calc(100vw - 32px));
+      font-size: 14px;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 980px) {
+      .topbar, .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .workspace {
+        min-height: 540px;
+      }
+
+      .stage-wrap {
+        min-height: 460px;
+      }
+
+      .side {
+        order: -1;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .app { padding: 14px; }
+      .tools label { min-width: 100%; }
+      .mini-grid, .actions, .readout { grid-template-columns: 1fr; }
+      .number-row { grid-template-columns: 48px 1fr 52px; }
+      h1 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="topbar">
+      <div>
+        <h1>图片分割工具</h1>
+        <p class="sub">上传图片，拖动分割线调整每一块尺寸，然后单张下载或打包下载。</p>
+      </div>
+      <button id="downloadZip" class="green" disabled>下载 ZIP</button>
+    </section>
+
+    <section class="layout">
+      <section class="workspace">
+        <div class="tools">
+          <label class="file-label">
+            图片
+            <input id="fileInput" type="file" accept="image/*">
+          </label>
+          <label>
+            预设
+            <select id="preset">
+              <option value="3x3">3 x 3</option>
+              <option value="3x4">3 x 4</option>
+              <option value="4x3">4 x 3</option>
+              <option value="4x4">4 x 4</option>
+              <option value="custom">自定义</option>
+            </select>
+          </label>
+          <label>
+            行
+            <input id="rowsInput" type="number" min="1" max="24" value="3">
+          </label>
+          <label>
+            列
+            <input id="colsInput" type="number" min="1" max="24" value="3">
+          </label>
+          <button id="applyGrid" class="primary">应用</button>
+          <button id="resetGrid" class="secondary">均分</button>
+        </div>
+        <div class="stage-wrap">
+          <div id="stage" class="stage">
+            <div class="empty" id="empty">选择一张图片开始</div>
+            <img id="image" alt="">
+            <div id="gridLayer" class="grid-layer"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <h2 class="panel-title">当前图片</h2>
+        <div class="readout">
+          <div class="pill" id="imageSize">尺寸：-</div>
+          <div class="pill" id="sliceCount">切片：-</div>
+          <div class="pill" id="formatInfo">格式：-</div>
+          <div class="pill" id="qualityInfo">质量：原格式优先</div>
+        </div>
+
+        <div class="mini-grid">
+          <label>
+            输出格式
+            <select id="formatSelect">
+              <option value="source">跟随原图</option>
+              <option value="image/png">PNG</option>
+              <option value="image/jpeg">JPG</option>
+              <option value="image/webp">WebP</option>
+            </select>
+          </label>
+          <label>
+            JPG / WebP 质量
+            <input id="qualityInput" type="number" min="80" max="100" value="100">
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="renderPreview" class="primary" disabled>生成预览</button>
+          <button id="clearImage" class="secondary" disabled>清空</button>
+          <button id="downloadAll" class="green wide" disabled>下载全部单图</button>
+        </div>
+
+        <h2 class="panel-title">列宽</h2>
+        <div id="colNumbers" class="numbers"></div>
+
+        <h2 class="panel-title">行高</h2>
+        <div id="rowNumbers" class="numbers"></div>
+      </aside>
+    </section>
+
+    <section class="strip">
+      <h2 class="panel-title">切片预览</h2>
+      <div id="previewGrid" class="preview-grid"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      file: null,
+      imageBitmap: null,
+      objectUrl: "",
+      sourceName: "image",
+      sourceType: "",
+      rows: 3,
+      cols: 3,
+      rowEdges: [0, 1 / 3, 2 / 3, 1],
+      colEdges: [0, 1 / 3, 2 / 3, 1],
+      display: { x: 0, y: 0, width: 0, height: 0 },
+      slices: []
+    };
+
+    const els = {
+      fileInput: document.getElementById("fileInput"),
+      preset: document.getElementById("preset"),
+      rowsInput: document.getElementById("rowsInput"),
+      colsInput: document.getElementById("colsInput"),
+      applyGrid: document.getElementById("applyGrid"),
+      resetGrid: document.getElementById("resetGrid"),
+      stage: document.getElementById("stage"),
+      image: document.getElementById("image"),
+      empty: document.getElementById("empty"),
+      gridLayer: document.getElementById("gridLayer"),
+      imageSize: document.getElementById("imageSize"),
+      sliceCount: document.getElementById("sliceCount"),
+      formatInfo: document.getElementById("formatInfo"),
+      qualityInfo: document.getElementById("qualityInfo"),
+      formatSelect: document.getElementById("formatSelect"),
+      qualityInput: document.getElementById("qualityInput"),
+      renderPreview: document.getElementById("renderPreview"),
+      clearImage: document.getElementById("clearImage"),
+      downloadAll: document.getElementById("downloadAll"),
+      downloadZip: document.getElementById("downloadZip"),
+      colNumbers: document.getElementById("colNumbers"),
+      rowNumbers: document.getElementById("rowNumbers"),
+      previewGrid: document.getElementById("previewGrid"),
+      toast: document.getElementById("toast")
+    };
+
+    const minCellPx = 8;
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function makeEvenEdges(count) {
+      return Array.from({ length: count + 1 }, (_, index) => index / count);
+    }
+
+    function normalizeName(name) {
+      return name.replace(/\.[^.]+$/, "").replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gi, "_") || "image";
+    }
+
+    function currentMime() {
+      if (els.formatSelect.value !== "source") return els.formatSelect.value;
+      if (["image/png", "image/jpeg", "image/webp"].includes(state.sourceType)) return state.sourceType;
+      return "image/png";
+    }
+
+    function extensionFor(mime) {
+      if (mime === "image/jpeg") return "jpg";
+      if (mime === "image/webp") return "webp";
+      return "png";
+    }
+
+    function qualityValue() {
+      return clamp(Number(els.qualityInput.value || 100), 80, 100) / 100;
+    }
+
+    function showToast(message) {
+      els.toast.textContent = message;
+      els.toast.classList.add("show");
+      window.clearTimeout(showToast.timer);
+      showToast.timer = window.setTimeout(() => els.toast.classList.remove("show"), 2400);
+    }
+
+    function updateDisplayBox() {
+      if (!state.imageBitmap) return;
+      const stageRect = els.stage.getBoundingClientRect();
+      const imageRatio = state.imageBitmap.width / state.imageBitmap.height;
+      const stageRatio = stageRect.width / stageRect.height;
+      let width;
+      let height;
+      if (imageRatio > stageRatio) {
+        width = stageRect.width;
+        height = width / imageRatio;
+      } else {
+        height = stageRect.height;
+        width = height * imageRatio;
+      }
+      state.display = {
+        x: (stageRect.width - width) / 2,
+        y: (stageRect.height - height) / 2,
+        width,
+        height
+      };
+      Object.assign(els.image.style, {
+        left: `${state.display.x}px`,
+        top: `${state.display.y}px`,
+        width: `${state.display.width}px`,
+        height: `${state.display.height}px`
+      });
+      Object.assign(els.gridLayer.style, {
+        left: `${state.display.x}px`,
+        top: `${state.display.y}px`,
+        width: `${state.display.width}px`,
+        height: `${state.display.height}px`,
+        display: "block"
+      });
+    }
+
+    function updateReadout() {
+      if (!state.imageBitmap) {
+        els.imageSize.textContent = "尺寸：-";
+        els.sliceCount.textContent = "切片：-";
+        els.formatInfo.textContent = "格式：-";
+        return;
+      }
+      els.imageSize.textContent = `尺寸：${state.imageBitmap.width} x ${state.imageBitmap.height}`;
+      els.sliceCount.textContent = `切片：${state.rows * state.cols} 张`;
+      els.formatInfo.textContent = `格式：${state.sourceType || "未知"}`;
+      els.qualityInfo.textContent = currentMime() === "image/png" ? "质量：PNG 无损" : `质量：${Math.round(qualityValue() * 100)}%`;
+    }
+
+    function renderGrid() {
+      updateDisplayBox();
+      els.gridLayer.innerHTML = "";
+      if (!state.imageBitmap) return;
+
+      for (let c = 1; c < state.cols; c++) {
+        const line = document.createElement("div");
+        line.className = "grid-line vertical";
+        line.style.left = `${state.colEdges[c] * 100}%`;
+        line.dataset.type = "col";
+        line.dataset.index = String(c);
+        els.gridLayer.appendChild(line);
+      }
+
+      for (let r = 1; r < state.rows; r++) {
+        const line = document.createElement("div");
+        line.className = "grid-line horizontal";
+        line.style.top = `${state.rowEdges[r] * 100}%`;
+        line.dataset.type = "row";
+        line.dataset.index = String(r);
+        els.gridLayer.appendChild(line);
+      }
+
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const label = document.createElement("div");
+          const x1 = state.colEdges[c] * state.display.width;
+          const x2 = state.colEdges[c + 1] * state.display.width;
+          const y1 = state.rowEdges[r] * state.display.height;
+          const y2 = state.rowEdges[r + 1] * state.display.height;
+          const crop = getCrop(c, r);
+          label.className = "cell-label";
+          label.textContent = `${crop.sw}x${crop.sh}`;
+          label.style.left = `${x1 + 7}px`;
+          label.style.top = `${y1 + 7}px`;
+          if (x2 - x1 > 58 && y2 - y1 > 28) els.gridLayer.appendChild(label);
+        }
+      }
+
+      renderNumberInputs();
+      updateReadout();
+    }
+
+    function setGrid(rows, cols, even = true) {
+      state.rows = clamp(Math.round(rows), 1, 24);
+      state.cols = clamp(Math.round(cols), 1, 24);
+      els.rowsInput.value = state.rows;
+      els.colsInput.value = state.cols;
+      if (even || state.rowEdges.length !== state.rows + 1) state.rowEdges = makeEvenEdges(state.rows);
+      if (even || state.colEdges.length !== state.cols + 1) state.colEdges = makeEvenEdges(state.cols);
+      renderGrid();
+      clearPreview();
+    }
+
+    function getCrop(col, row) {
+      const width = state.imageBitmap.width;
+      const height = state.imageBitmap.height;
+      const sx = Math.round(state.colEdges[col] * width);
+      const sy = Math.round(state.rowEdges[row] * height);
+      const ex = col === state.cols - 1 ? width : Math.round(state.colEdges[col + 1] * width);
+      const ey = row === state.rows - 1 ? height : Math.round(state.rowEdges[row + 1] * height);
+      return { sx, sy, sw: Math.max(1, ex - sx), sh: Math.max(1, ey - sy) };
+    }
+
+    function getSizes(edges, total) {
+      return edges.slice(0, -1).map((edge, index) => {
+        const start = Math.round(edge * total);
+        const end = index === edges.length - 2 ? total : Math.round(edges[index + 1] * total);
+        return Math.max(1, end - start);
+      });
+    }
+
+    function applySizes(kind, changedIndex, newSize) {
+      const isCol = kind === "col";
+      const total = isCol ? state.imageBitmap.width : state.imageBitmap.height;
+      const count = isCol ? state.cols : state.rows;
+      const edges = isCol ? state.colEdges : state.rowEdges;
+      const sizes = getSizes(edges, total);
+      const min = minCellPx;
+      const next = changedIndex < count - 1 ? changedIndex + 1 : changedIndex - 1;
+      if (next < 0) return;
+      const combined = sizes[changedIndex] + sizes[next];
+      const clamped = clamp(Math.round(newSize), min, combined - min);
+      sizes[next] += sizes[changedIndex] - clamped;
+      sizes[changedIndex] = clamped;
+      const newEdges = [0];
+      let acc = 0;
+      sizes.forEach(size => {
+        acc += size;
+        newEdges.push(acc / total);
+      });
+      newEdges[newEdges.length - 1] = 1;
+      if (isCol) state.colEdges = newEdges;
+      else state.rowEdges = newEdges;
+      renderGrid();
+      clearPreview();
+    }
+
+    function renderNumberInputs() {
+      if (!state.imageBitmap) {
+        els.colNumbers.innerHTML = "";
+        els.rowNumbers.innerHTML = "";
+        return;
+      }
+      renderSizeList("col", els.colNumbers, getSizes(state.colEdges, state.imageBitmap.width));
+      renderSizeList("row", els.rowNumbers, getSizes(state.rowEdges, state.imageBitmap.height));
+    }
+
+    function renderSizeList(kind, container, sizes) {
+      const label = kind === "col" ? "列" : "行";
+      container.innerHTML = "";
+      sizes.forEach((size, index) => {
+        const row = document.createElement("div");
+        row.className = "number-row";
+        row.innerHTML = `<span>${label} ${index + 1}</span><input type="number" min="${minCellPx}" value="${size}"><span>px</span>`;
+        const input = row.querySelector("input");
+        input.addEventListener("change", () => applySizes(kind, index, Number(input.value)));
+        container.appendChild(row);
+      });
+    }
+
+    function clearPreview() {
+      state.slices.forEach(item => URL.revokeObjectURL(item.url));
+      state.slices = [];
+      els.previewGrid.innerHTML = "";
+      els.downloadAll.disabled = true;
+      els.downloadZip.disabled = true;
+    }
+
+    async function canvasToBlob(canvas, mime) {
+      return new Promise(resolve => {
+        const quality = mime === "image/png" ? undefined : qualityValue();
+        canvas.toBlob(blob => resolve(blob), mime, quality);
+      });
+    }
+
+    function drawSlice(col, row) {
+      const crop = getCrop(col, row);
+      const canvas = document.createElement("canvas");
+      canvas.width = crop.sw;
+      canvas.height = crop.sh;
+      const ctx = canvas.getContext("2d", { alpha: true });
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(state.imageBitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
+      return { canvas, crop };
+    }
+
+    async function makeSlice(col, row) {
+      const mime = currentMime();
+      const { canvas, crop } = drawSlice(col, row);
+      let blob = await canvasToBlob(canvas, mime);
+      if (!blob && mime !== "image/png") blob = await canvasToBlob(canvas, "image/png");
+      const finalMime = blob.type || mime;
+      const ext = extensionFor(finalMime);
+      const filename = `${state.sourceName}_r${String(row + 1).padStart(2, "0")}_c${String(col + 1).padStart(2, "0")}.${ext}`;
+      return { canvas, crop, blob, filename, url: URL.createObjectURL(blob) };
+    }
+
+    async function generatePreview() {
+      if (!state.imageBitmap) return;
+      clearPreview();
+      els.renderPreview.disabled = true;
+      els.renderPreview.textContent = "生成中";
+      const frag = document.createDocumentFragment();
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const slice = await makeSlice(c, r);
+          state.slices.push(slice);
+          const card = document.createElement("div");
+          card.className = "tile";
+          const previewCanvas = document.createElement("canvas");
+          previewCanvas.width = slice.canvas.width;
+          previewCanvas.height = slice.canvas.height;
+          previewCanvas.getContext("2d").drawImage(slice.canvas, 0, 0);
+          const meta = document.createElement("div");
+          meta.className = "tile-meta";
+          const name = document.createElement("span");
+          name.textContent = `${r + 1}-${c + 1} · ${slice.crop.sw}x${slice.crop.sh}`;
+          const button = document.createElement("button");
+          button.className = "secondary";
+          button.textContent = "下载";
+          button.addEventListener("click", () => downloadBlob(slice.blob, slice.filename));
+          meta.append(name, button);
+          card.append(previewCanvas, meta);
+          frag.appendChild(card);
+        }
+      }
+      els.previewGrid.appendChild(frag);
+      els.renderPreview.disabled = false;
+      els.renderPreview.textContent = "生成预览";
+      els.downloadAll.disabled = false;
+      els.downloadZip.disabled = false;
+      showToast(`已生成 ${state.slices.length} 张切片`);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function ensureSlices() {
+      if (!state.slices.length) await generatePreview();
+      return state.slices;
+    }
+
+    async function downloadAllImages() {
+      const slices = await ensureSlices();
+      slices.forEach((slice, index) => {
+        setTimeout(() => downloadBlob(slice.blob, slice.filename), index * 80);
+      });
+    }
+
+    function crc32(bytes) {
+      let crc = -1;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let j = 0; j < 8; j++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+      }
+      return (crc ^ -1) >>> 0;
+    }
+
+    function u16(value) {
+      return [value & 255, (value >>> 8) & 255];
+    }
+
+    function u32(value) {
+      return [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, (value >>> 24) & 255];
+    }
+
+    async function createZip(files) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const file of files) {
+        const data = new Uint8Array(await file.blob.arrayBuffer());
+        const name = encoder.encode(file.filename);
+        const crc = crc32(data);
+        const local = new Uint8Array([
+          ...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0),
+          ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)
+        ]);
+        localParts.push(local, name, data);
+        const central = new Uint8Array([
+          ...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0),
+          ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0),
+          ...u16(0), ...u16(0), ...u32(0), ...u32(offset)
+        ]);
+        centralParts.push(central, name);
+        offset += local.length + name.length + data.length;
+      }
+
+      const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+      const end = new Uint8Array([
+        ...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length),
+        ...u32(centralSize), ...u32(offset), ...u16(0)
+      ]);
+      return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+    }
+
+    async function downloadZip() {
+      const slices = await ensureSlices();
+      const zip = await createZip(slices);
+      downloadBlob(zip, `${state.sourceName}_slices.zip`);
+    }
+
+    function startDrag(event) {
+      const target = event.target.closest(".grid-line");
+      if (!target || !state.imageBitmap) return;
+      event.preventDefault();
+      const type = target.dataset.type;
+      const index = Number(target.dataset.index);
+      const move = pointerEvent => {
+        const rect = els.gridLayer.getBoundingClientRect();
+        const edges = type === "col" ? state.colEdges : state.rowEdges;
+        const axisSize = type === "col" ? rect.width : rect.height;
+        const raw = type === "col"
+          ? (pointerEvent.clientX - rect.left) / rect.width
+          : (pointerEvent.clientY - rect.top) / rect.height;
+        const minRatio = minCellPx / axisSize;
+        edges[index] = clamp(raw, edges[index - 1] + minRatio, edges[index + 1] - minRatio);
+        renderGrid();
+        clearPreview();
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    }
+
+    async function loadFile(file) {
+      if (!file) return;
+      if (!file.type.startsWith("image/")) {
+        showToast("请拖入图片文件");
+        return;
+      }
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      clearPreview();
+      state.file = file;
+      state.sourceName = normalizeName(file.name);
+      state.sourceType = file.type;
+      state.objectUrl = URL.createObjectURL(file);
+      state.imageBitmap = await createImageBitmap(file);
+      els.image.src = state.objectUrl;
+      els.empty.style.display = "none";
+      els.renderPreview.disabled = false;
+      els.clearImage.disabled = false;
+      setGrid(state.rows, state.cols, true);
+      showToast("图片已载入");
+    }
+
+    function getDraggedImage(event) {
+      return [...event.dataTransfer.files].find(file => file.type.startsWith("image/"));
+    }
+
+    function handleDrag(event) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      els.stage.classList.add("drag-over");
+    }
+
+    function handleDrop(event) {
+      event.preventDefault();
+      els.stage.classList.remove("drag-over");
+      const file = getDraggedImage(event);
+      if (!file) {
+        showToast("请拖入图片文件");
+        return;
+      }
+      loadFile(file);
+    }
+
+    function clearImage() {
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      state.file = null;
+      state.imageBitmap = null;
+      state.objectUrl = "";
+      state.slices = [];
+      els.image.removeAttribute("src");
+      els.empty.style.display = "block";
+      els.gridLayer.style.display = "none";
+      els.gridLayer.innerHTML = "";
+      els.fileInput.value = "";
+      els.renderPreview.disabled = true;
+      els.clearImage.disabled = true;
+      clearPreview();
+      renderNumberInputs();
+      updateReadout();
+    }
+
+    els.fileInput.addEventListener("change", event => loadFile(event.target.files[0]));
+    els.stage.addEventListener("dragenter", handleDrag);
+    els.stage.addEventListener("dragover", handleDrag);
+    els.stage.addEventListener("dragleave", event => {
+      if (!els.stage.contains(event.relatedTarget)) els.stage.classList.remove("drag-over");
+    });
+    els.stage.addEventListener("drop", handleDrop);
+    els.preset.addEventListener("change", () => {
+      if (els.preset.value === "custom") return;
+      const [rows, cols] = els.preset.value.split("x").map(Number);
+      setGrid(rows, cols, true);
+    });
+    els.applyGrid.addEventListener("click", () => {
+      els.preset.value = "custom";
+      setGrid(Number(els.rowsInput.value), Number(els.colsInput.value), true);
+    });
+    els.resetGrid.addEventListener("click", () => setGrid(state.rows, state.cols, true));
+    els.gridLayer.addEventListener("pointerdown", startDrag);
+    els.renderPreview.addEventListener("click", generatePreview);
+    els.clearImage.addEventListener("click", clearImage);
+    els.downloadAll.addEventListener("click", downloadAllImages);
+    els.downloadZip.addEventListener("click", downloadZip);
+    els.formatSelect.addEventListener("change", () => {
+      clearPreview();
+      updateReadout();
+    });
+    els.qualityInput.addEventListener("change", () => {
+      els.qualityInput.value = clamp(Number(els.qualityInput.value || 100), 80, 100);
+      clearPreview();
+      updateReadout();
+    });
+    window.addEventListener("resize", renderGrid);
+
+    updateReadout();
+  </script>
+</body>
+</html>
